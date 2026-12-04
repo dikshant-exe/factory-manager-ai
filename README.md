@@ -13,7 +13,7 @@ npm run db:generate
 npm run db:validate
 ```
 
-The initial migration SQL is prepared but has not been applied. Once both real connection URLs are configured, apply it with:
+The initial and factory operations migration SQL are prepared but have not been applied. Once both real connection URLs and the PostgreSQL roles described below are configured, apply all pending migrations with:
 
 ```bash
 npx prisma migrate dev --config prisma7.config.ts
@@ -21,7 +21,13 @@ npx prisma migrate dev --config prisma7.config.ts
 
 Tenant data is modeled with an `organizationId`. The initial migration enables and forces PostgreSQL row-level security for tenant-owned tables. Organization operations run through `withOrganizationAuthorization`, which derives user and organization IDs from the server-verified Auth.js session, checks the current membership and role, then invokes `withOrganizationScope` to set transaction-local RLS scope. Never accept a user ID or organization ID from browser input. Composite foreign keys also prevent records from referring to products, customers, warehouses, sales, or suppliers in another organization.
 
-The runtime database role must not be a PostgreSQL superuser, have `BYPASSRLS`, or own the tables. Grant it only the schema usage and row-level `SELECT`, `INSERT`, `UPDATE`, and `DELETE` permissions required by the application; do not grant `TRUNCATE`, DDL, or policy-management rights. PostgreSQL table owners can alter policies and `TRUNCATE` is not filtered by RLS, so keep the migration role out of the application runtime. `FORCE ROW LEVEL SECURITY` subjects ordinary table-owner queries to policies, but does not constrain superusers or `BYPASSRLS` roles.
+The runtime database role must not be a PostgreSQL superuser, have `BYPASSRLS`, or own the tables. Grant it only the schema usage and row-level `SELECT`, `INSERT`, `UPDATE`, and `DELETE` permissions required by the application, including the new `Purchase` and `PurchaseItem` tables; do not grant `TRUNCATE`, DDL, or policy-management rights. PostgreSQL table owners can alter policies and `TRUNCATE` is not filtered by RLS, so keep the migration role out of the application runtime. `FORCE ROW LEVEL SECURITY` subjects ordinary table-owner queries to policies, but does not constrain superusers or `BYPASSRLS` roles.
+
+## Factory operations
+
+Products, customers, suppliers, warehouses, inventory movements, sales, purchases, and expenses are organization-scoped. Product, warehouse, partner, sale, purchase, and expense records are archived or status-transitioned rather than physically removed. Current stock is calculated from the inventory movement ledger; sale confirmation, purchase receipt, and stock changes use database transactions and lock product rows before checking available quantities. All operational server actions derive tenant and user IDs from the authenticated server session. No sample financial data is used by the operations dashboard.
+
+Purchases are tracked separately from expenses. Confirmed sales calculate prices from the current product catalog and do not support tax configuration in this milestone. The new operations migration adds purchase records, reorder thresholds, contact archiving, sale discounts/idempotency, and audit links from ledger rows. It relaxes the initial positive-quantity check only for non-zero signed adjustment movements. The migration remains unapplied until a real PostgreSQL environment is configured.
 
 ## Authentication
 

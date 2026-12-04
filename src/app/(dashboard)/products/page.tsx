@@ -1,0 +1,3 @@
+import { ProductsScreen } from "@/features/operations/components/screens";
+import { getProducts } from "@/features/operations/server/queries";
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; type?: string }> }) { const { q = "", type } = await searchParams; const selected = ["RAW_MATERIAL", "FINISHED_GOOD", "COMPONENT", "OTHER"].includes(type ?? "") ? type as "RAW_MATERIAL" | "FINISHED_GOOD" | "COMPONENT" | "OTHER" : undefined; return <ProductsScreen products={await getProducts(q.slice(0, 80), selected)} search={q.slice(0, 80)} type={selected ?? ""} />; }

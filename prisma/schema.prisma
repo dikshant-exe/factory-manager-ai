@@ -34,6 +34,12 @@ enum SaleStatus {
   CANCELLED
 }
 
+enum PurchaseStatus {
+  DRAFT
+  RECEIVED
+  CANCELLED
+}
+
 enum ExpenseCategory {
   MATERIALS
   PAYROLL
@@ -45,31 +51,34 @@ enum ExpenseCategory {
 }
 
 model User {
-  id          String       @id @default(uuid()) @db.Uuid
-  email       String       @unique @db.VarChar(320)
-  name        String?      @db.VarChar(160)
-  passwordHash String      @db.VarChar(255)
-  memberships Membership[]
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id                 String              @id @default(uuid()) @db.Uuid
+  email              String              @unique @db.VarChar(320)
+  name               String?             @db.VarChar(160)
+  passwordHash       String              @db.VarChar(255)
+  memberships        Membership[]
+  inventoryMovements InventoryMovement[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 }
 
 model Organization {
-  id                  String               @id @default(uuid()) @db.Uuid
-  name                String               @db.VarChar(160)
-  slug                String               @unique @db.VarChar(100)
-  defaultCurrency     String               @default("USD") @db.Char(3)
-  memberships         Membership[]
-  products            Product[]
-  warehouses          Warehouse[]
-  inventoryMovements  InventoryMovement[]
-  customers           Customer[]
-  suppliers           Supplier[]
-  sales               Sale[]
-  saleItems           SaleItem[]
-  expenses            Expense[]
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  id                 String              @id @default(uuid()) @db.Uuid
+  name               String              @db.VarChar(160)
+  slug               String              @unique @db.VarChar(100)
+  defaultCurrency    String              @default("USD") @db.Char(3)
+  memberships        Membership[]
+  products           Product[]
+  warehouses         Warehouse[]
+  inventoryMovements InventoryMovement[]
+  customers          Customer[]
+  suppliers          Supplier[]
+  sales              Sale[]
+  saleItems          SaleItem[]
+  expenses           Expense[]
+  purchases          Purchase[]
+  purchaseItems      PurchaseItem[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@index([createdAt])
 }
@@ -79,8 +88,8 @@ model Membership {
   organizationId String         @db.Uuid
   userId         String         @db.Uuid
   role           MembershipRole @default(MEMBER)
-  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -91,21 +100,23 @@ model Membership {
 }
 
 model Product {
-  id             String                @id @default(uuid()) @db.Uuid
-  organizationId String                @db.Uuid
-  sku            String                @db.VarChar(80)
-  name           String                @db.VarChar(180)
-  description    String?
-  type           ProductType           @default(OTHER)
-  unit           String                @default("unit") @db.VarChar(24)
-  unitCost       Decimal?              @db.Decimal(19, 4)
-  salePrice      Decimal?              @db.Decimal(19, 4)
-  isActive       Boolean               @default(true)
-  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  id                 String              @id @default(uuid()) @db.Uuid
+  organizationId     String              @db.Uuid
+  sku                String              @db.VarChar(80)
+  name               String              @db.VarChar(180)
+  description        String?
+  type               ProductType         @default(OTHER)
+  unit               String              @default("unit") @db.VarChar(24)
+  unitCost           Decimal?            @db.Decimal(19, 4)
+  salePrice          Decimal?            @db.Decimal(19, 4)
+  reorderLevel       Decimal             @default(0) @db.Decimal(19, 4)
+  isActive           Boolean             @default(true)
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   inventoryMovements InventoryMovement[]
-  saleItems      SaleItem[]
-  createdAt      DateTime              @default(now())
-  updatedAt      DateTime              @updatedAt
+  saleItems          SaleItem[]
+  purchaseItems      PurchaseItem[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@unique([organizationId, sku])
   @@unique([id, organizationId])
@@ -114,17 +125,19 @@ model Product {
 }
 
 model Warehouse {
-  id                  String               @id @default(uuid()) @db.Uuid
-  organizationId      String               @db.Uuid
-  name                String               @db.VarChar(120)
-  code                String               @db.VarChar(40)
-  address             String?
-  isActive            Boolean              @default(true)
-  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  inventoryMovements  InventoryMovement[]  @relation("MovementWarehouse")
-  sourceMovements     InventoryMovement[]  @relation("MovementSourceWarehouse")
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  id                 String              @id @default(uuid()) @db.Uuid
+  organizationId     String              @db.Uuid
+  name               String              @db.VarChar(120)
+  code               String              @db.VarChar(40)
+  address            String?
+  isActive           Boolean             @default(true)
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inventoryMovements InventoryMovement[] @relation("MovementWarehouse")
+  sourceMovements    InventoryMovement[] @relation("MovementSourceWarehouse")
+  sales              Sale[]
+  purchases          Purchase[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@unique([organizationId, code])
   @@unique([id, organizationId])
@@ -132,24 +145,34 @@ model Warehouse {
 }
 
 model InventoryMovement {
-  id                String               @id @default(uuid()) @db.Uuid
-  organizationId    String               @db.Uuid
-  productId         String               @db.Uuid
-  warehouseId       String               @db.Uuid
+  id                String                @id @default(uuid()) @db.Uuid
+  organizationId    String                @db.Uuid
+  productId         String                @db.Uuid
+  warehouseId       String                @db.Uuid
   // For TRANSFER, warehouseId is the destination and sourceWarehouseId is required.
-  sourceWarehouseId String?              @db.Uuid
+  sourceWarehouseId String?               @db.Uuid
+  saleItemId        String?               @db.Uuid
+  purchaseItemId    String?               @db.Uuid
+  createdByUserId   String?               @db.Uuid
+  idempotencyKey    String?               @db.VarChar(100)
   type              InventoryMovementType
-  quantity          Decimal              @db.Decimal(19, 4)
-  unitCost          Decimal?             @db.Decimal(19, 4)
-  reference         String?              @db.VarChar(120)
+  quantity          Decimal               @db.Decimal(19, 4)
+  unitCost          Decimal?              @db.Decimal(19, 4)
+  reference         String?               @db.VarChar(120)
   note              String?
-  occurredAt        DateTime             @default(now())
-  organization      Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  product           Product              @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  warehouse         Warehouse            @relation("MovementWarehouse", fields: [warehouseId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  sourceWarehouse   Warehouse?           @relation("MovementSourceWarehouse", fields: [sourceWarehouseId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  createdAt         DateTime             @default(now())
+  occurredAt        DateTime              @default(now())
+  organization      Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product           Product               @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  warehouse         Warehouse             @relation("MovementWarehouse", fields: [warehouseId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  sourceWarehouse   Warehouse?            @relation("MovementSourceWarehouse", fields: [sourceWarehouseId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  saleItem          SaleItem?             @relation(fields: [saleItemId, productId, organizationId], references: [id, productId, organizationId], onDelete: Restrict)
+  purchaseItem      PurchaseItem?         @relation(fields: [purchaseItemId, productId, organizationId], references: [id, productId, organizationId], onDelete: Restrict)
+  createdBy         User?                 @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+  createdAt         DateTime              @default(now())
 
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, saleItemId])
+  @@unique([organizationId, purchaseItemId])
   @@index([organizationId, occurredAt])
   @@index([organizationId, productId, occurredAt])
   @@index([organizationId, warehouseId, occurredAt])
@@ -157,80 +180,92 @@ model InventoryMovement {
 }
 
 model Customer {
-  id             String         @id @default(uuid()) @db.Uuid
-  organizationId String         @db.Uuid
-  name           String         @db.VarChar(180)
-  email          String?        @db.VarChar(320)
-  phone          String?        @db.VarChar(40)
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  name           String       @db.VarChar(180)
+  email          String?      @db.VarChar(320)
+  phone          String?      @db.VarChar(40)
   address        String?
   notes          String?
-  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  isActive       Boolean      @default(true)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   sales          Sale[]
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@unique([id, organizationId])
   @@index([organizationId, name])
   @@index([organizationId, email])
+  @@index([organizationId, isActive, name])
 }
 
 model Supplier {
-  id             String         @id @default(uuid()) @db.Uuid
-  organizationId String         @db.Uuid
-  name           String         @db.VarChar(180)
-  email          String?        @db.VarChar(320)
-  phone          String?        @db.VarChar(40)
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  name           String       @db.VarChar(180)
+  email          String?      @db.VarChar(320)
+  phone          String?      @db.VarChar(40)
   address        String?
   notes          String?
-  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  isActive       Boolean      @default(true)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   expenses       Expense[]
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  purchases      Purchase[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@unique([id, organizationId])
   @@index([organizationId, name])
   @@index([organizationId, email])
+  @@index([organizationId, isActive, name])
 }
 
 model Sale {
   id             String       @id @default(uuid()) @db.Uuid
   organizationId String       @db.Uuid
   customerId     String?      @db.Uuid
+  warehouseId    String?      @db.Uuid
   saleNumber     String       @db.VarChar(80)
   status         SaleStatus   @default(DRAFT)
   currency       String       @db.Char(3)
   subtotal       Decimal      @db.Decimal(19, 4)
   taxAmount      Decimal      @default(0) @db.Decimal(19, 4)
   totalAmount    Decimal      @db.Decimal(19, 4)
+  discountAmount Decimal      @default(0) @db.Decimal(19, 4)
+  idempotencyKey String?      @db.VarChar(100)
   notes          String?
   occurredAt     DateTime     @default(now())
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   customer       Customer?    @relation(fields: [customerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  warehouse      Warehouse?   @relation(fields: [warehouseId, organizationId], references: [id, organizationId], onDelete: Restrict)
   items          SaleItem[]
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
   @@unique([organizationId, saleNumber])
   @@unique([id, organizationId])
+  @@unique([organizationId, idempotencyKey])
   @@index([organizationId, occurredAt])
   @@index([organizationId, status, occurredAt])
   @@index([organizationId, customerId])
 }
 
 model SaleItem {
-  id             String       @id @default(uuid()) @db.Uuid
-  organizationId String       @db.Uuid
-  saleId         String       @db.Uuid
-  productId      String       @db.Uuid
-  quantity       Decimal      @db.Decimal(19, 4)
-  unitPrice      Decimal      @db.Decimal(19, 4)
-  lineTotal      Decimal      @db.Decimal(19, 4)
-  sale           Sale         @relation(fields: [saleId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  product        Product      @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  id                 String              @id @default(uuid()) @db.Uuid
+  organizationId     String              @db.Uuid
+  saleId             String              @db.Uuid
+  productId          String              @db.Uuid
+  quantity           Decimal             @db.Decimal(19, 4)
+  unitPrice          Decimal             @db.Decimal(19, 4)
+  lineTotal          Decimal             @db.Decimal(19, 4)
+  sale               Sale                @relation(fields: [saleId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  product            Product             @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inventoryMovements InventoryMovement[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
+  @@unique([id, productId, organizationId])
   @@index([organizationId, saleId])
   @@index([organizationId, productId])
 }
@@ -239,18 +274,69 @@ model Expense {
   id             String          @id @default(uuid()) @db.Uuid
   organizationId String          @db.Uuid
   supplierId     String?         @db.Uuid
+  idempotencyKey String?         @db.VarChar(100)
   category       ExpenseCategory @default(OTHER)
   description    String          @db.VarChar(240)
   amount         Decimal         @db.Decimal(19, 4)
   currency       String          @db.Char(3)
   occurredAt     DateTime        @default(now())
   notes          String?
-  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  supplier       Supplier?      @relation(fields: [supplierId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier       Supplier?       @relation(fields: [supplierId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
+  @@unique([organizationId, idempotencyKey])
   @@index([organizationId, occurredAt])
   @@index([organizationId, category, occurredAt])
   @@index([organizationId, supplierId])
+}
+
+model Purchase {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  supplierId     String         @db.Uuid
+  warehouseId    String         @db.Uuid
+  purchaseNumber String         @db.VarChar(80)
+  status         PurchaseStatus @default(DRAFT)
+  currency       String         @db.Char(3)
+  subtotal       Decimal        @db.Decimal(19, 4)
+  totalAmount    Decimal        @db.Decimal(19, 4)
+  idempotencyKey String?        @db.VarChar(100)
+  notes          String?
+  occurredAt     DateTime       @default(now())
+  receivedAt     DateTime?
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier       Supplier       @relation(fields: [supplierId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  warehouse      Warehouse      @relation(fields: [warehouseId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  items          PurchaseItem[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([organizationId, purchaseNumber])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([id, organizationId])
+  @@index([organizationId, occurredAt])
+  @@index([organizationId, status, occurredAt])
+  @@index([organizationId, supplierId])
+}
+
+model PurchaseItem {
+  id                 String              @id @default(uuid()) @db.Uuid
+  organizationId     String              @db.Uuid
+  purchaseId         String              @db.Uuid
+  productId          String              @db.Uuid
+  quantity           Decimal             @db.Decimal(19, 4)
+  unitCost           Decimal             @db.Decimal(19, 4)
+  lineTotal          Decimal             @db.Decimal(19, 4)
+  purchase           Purchase            @relation(fields: [purchaseId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  product            Product             @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inventoryMovements InventoryMovement[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@unique([id, productId, organizationId])
+  @@index([organizationId, purchaseId])
+  @@index([organizationId, productId])
 }
