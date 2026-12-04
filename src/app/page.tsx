@@ -45,7 +45,7 @@ export default function Home() {
       <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5 lg:px-10">
         <a href="#top" className="flex items-center gap-3"><Mark /><span className="text-sm font-semibold tracking-tight">Factory Manager <span className="text-blue-300">AI</span></span></a>
         <nav className="hidden items-center gap-8 text-xs text-slate-400 sm:flex"><a href="#features" className="transition hover:text-white">Features</a><a href="#approach" className="transition hover:text-white">Our approach</a></nav>
-        <a href="#features" className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-slate-200 transition hover:border-blue-400/40 hover:bg-white/[0.04]">Explore the platform <span className="ml-1 text-blue-300">↗</span></a>
+        <div className="flex items-center gap-3"><a href="/login" className="hidden px-2 py-2 text-xs font-medium text-slate-300 transition hover:text-white sm:block">Sign in</a><a href="/register" className="rounded-lg border border-blue-300/20 bg-blue-300/[0.08] px-4 py-2 text-xs font-medium text-blue-100 transition hover:border-blue-300/40 hover:bg-blue-300/[0.13]">Create workspace <span className="ml-1 text-blue-300">↗</span></a></div>
       </header>
 
       <section id="top" className="relative mx-auto grid max-w-7xl items-center gap-14 px-6 pb-24 pt-14 lg:grid-cols-[0.92fr_1.08fr] lg:px-10 lg:pb-32 lg:pt-24">

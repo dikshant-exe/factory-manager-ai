@@ -2,7 +2,7 @@
 CREATE SCHEMA IF NOT EXISTS "public";
 
 -- CreateEnum
-CREATE TYPE "MembershipRole" AS ENUM ('OWNER', 'ADMIN', 'MANAGER', 'MEMBER');
+CREATE TYPE "MembershipRole" AS ENUM ('OWNER', 'ADMIN', 'MEMBER');
 
 -- CreateEnum
 CREATE TYPE "ProductType" AS ENUM ('RAW_MATERIAL', 'FINISHED_GOOD', 'COMPONENT', 'OTHER');
@@ -21,6 +21,7 @@ CREATE TABLE "User" (
     "id" UUID NOT NULL,
     "email" VARCHAR(320) NOT NULL,
     "name" VARCHAR(160),
+    "passwordHash" VARCHAR(255) NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -349,16 +350,12 @@ ALTER TABLE "Expense" ADD CONSTRAINT "Expense_amount_positive" CHECK ("amount" >
 -- withOrganizationScope(), which sets this transaction-local context after auth.
 ALTER TABLE "User" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "User" FORCE ROW LEVEL SECURITY;
-CREATE POLICY user_read_self_and_organization ON "User"
+CREATE POLICY user_read_self ON "User"
   FOR SELECT
-  USING (
-    "id" = NULLIF(current_setting('app.current_user_id', true), '')::uuid
-    OR EXISTS (
-      SELECT 1 FROM "Membership" AS membership
-      WHERE membership."userId" = "User"."id"
-        AND membership."organizationId" = NULLIF(current_setting('app.current_organization_id', true), '')::uuid
-    )
-  );
+  USING ("id" = NULLIF(current_setting('app.current_user_id', true), '')::uuid);
+CREATE POLICY user_authentication_email_lookup ON "User"
+  FOR SELECT
+  USING ("email" = NULLIF(current_setting('app.authentication_email', true), ''));
 CREATE POLICY user_manage_self ON "User"
   FOR ALL
   USING ("id" = NULLIF(current_setting('app.current_user_id', true), '')::uuid)
@@ -382,3 +379,7 @@ BEGIN
     );
   END LOOP;
 END $$;
+
+CREATE POLICY membership_read_self ON "Membership"
+  FOR SELECT
+  USING ("userId" = NULLIF(current_setting('app.current_user_id', true), '')::uuid);

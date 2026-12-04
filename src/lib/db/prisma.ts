@@ -1,7 +1,13 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
+import {
+  createOwnerInTransaction,
+  findPasswordCredentialInTransaction,
+  findPrimaryOrganizationInTransaction,
+} from "@/lib/db/auth-queries";
 
 const globalForPrisma = globalThis as typeof globalThis & {
   prisma?: PrismaClient;
@@ -23,6 +29,37 @@ function getPrismaClient(): PrismaClient {
   }
 
   return client;
+}
+
+export async function findPasswordCredentialByEmail(email: string) {
+  return getPrismaClient().$transaction((transaction) =>
+    findPasswordCredentialInTransaction(transaction, email),
+  );
+}
+
+export async function findPrimaryOrganizationId(userId: string) {
+  return getPrismaClient().$transaction((transaction) =>
+    findPrimaryOrganizationInTransaction(transaction, userId),
+  );
+}
+
+/**
+ * First-workspace bootstrap: creates the account, organization, and owner
+ * membership atomically under the same transaction-local RLS settings.
+ */
+export async function createOwnerAccount(input: {
+  email: string;
+  name: string;
+  passwordHash: string;
+  organizationName: string;
+  organizationSlug: string;
+}) {
+  const userId = randomUUID();
+  const organizationId = randomUUID();
+
+  return getPrismaClient().$transaction((transaction) =>
+    createOwnerInTransaction(transaction, { userId, organizationId }, input),
+  );
 }
 
 /**

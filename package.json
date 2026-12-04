@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "tsx --test src/features/auth/security.test.ts src/lib/auth/rate-limit.test.ts src/lib/auth/authorization-policy.test.ts src/lib/db/auth-queries.test.ts",
     "db:generate": "prisma generate --config prisma7.config.ts",
     "db:validate": "prisma validate --config prisma7.config.ts"
   },
@@ -26,12 +27,15 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "argon2": "^0.45.2",
     "dotenv": "^18.0.10",
     "next": "^16.5.0",
+    "next-auth": "^5.0.0-beta.32",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
@@ -44,6 +48,7 @@
     "postcss": "^8.5.34",
     "prisma": "^7.10.1",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   },
   "overrides": {
