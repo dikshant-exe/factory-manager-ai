@@ -1,0 +1,56 @@
+import Link from "next/link";
+import type { getIntelligenceCenter } from "@/features/intelligence/server/queries";
+import { acknowledgeFindingAction, analyzeOrganizationAction, investigateFindingAction, resolveFindingAction } from "@/features/intelligence/actions";
+
+type Center = Awaited<ReturnType<typeof getIntelligenceCenter>>;
+const filters = ["ALL", "CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;
+const label = (value: string) => value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+const tone: Record<string, string> = { CRITICAL: "border-rose-300/25 bg-rose-300/10 text-rose-100", HIGH: "border-orange-300/25 bg-orange-300/10 text-orange-100", MEDIUM: "border-amber-300/20 bg-amber-300/[.07] text-amber-100", LOW: "border-blue-300/20 bg-blue-300/[.07] text-blue-100" };
+const countFor = (center: Center, severity: string) => center.severityCounts.find((row) => row.severity === severity)?._count._all ?? 0;
+
+export function IntelligenceCenter({ center, severity, analysis }: { center: Center; severity: (typeof filters)[number]; analysis?: { findings?: string; insufficient?: string; coverage?: string } }) {
+  const openFindings = center.findings;
+  const criticalCount = countFor(center, "CRITICAL"); const highCount = countFor(center, "HIGH");
+  return <div className="mx-auto max-w-[1500px] space-y-6 px-4 pb-12 pt-7 sm:px-6 lg:px-9 lg:pt-9">
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div><p className="text-[10px] font-medium text-slate-500">Workspace / Intelligence</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">Intelligence Centre<span className="text-cyan-300">.</span></h1><p className="mt-2 max-w-2xl text-xs leading-5 text-slate-400">Deterministic anomaly analysis from verified, organization-scoped factory records. Every finding links to its evidence.</p></div>
+      {(center.role === "OWNER" || center.role === "ADMIN") && <form action={analyzeOrganizationAction}><button className="rounded-lg border border-cyan-300/25 bg-cyan-300/[.09] px-4 py-2.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-300/[.15]">Analyze verified data</button></form>}
+    </div>
+
+    {analysis?.findings !== undefined && <div role="status" className="rounded-xl border border-cyan-300/15 bg-cyan-300/[.045] px-4 py-3 text-xs leading-5 text-cyan-50">Analysis completed: {analysis.findings} evidence-backed finding{analysis.findings === "1" ? "" : "s"} evaluated. {analysis.insufficient ? `Insufficient history: ${analysis.insufficient.split(",").filter(Boolean).join(", ")}.` : ""} {analysis.coverage ? `Coverage limits: ${analysis.coverage.split(",").filter(Boolean).join(" ")}` : ""}</div>}
+
+    <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Intelligence status">
+      {[{ title: "Active findings", value: String(center.severityCounts.reduce((total, item) => total + item._count._all, 0)), hint: "Open or being investigated", color: "text-white" }, { title: "Critical", value: String(criticalCount), hint: "Require immediate review", color: "text-rose-200" }, { title: "High priority", value: String(highCount), hint: "Evidence-backed risks", color: "text-orange-200" }, { title: "Potential cost variance", value: Object.entries(center.potentialLeakTotals).map(([currency, value]) => `${currency} ${value}`).join(" · ") || "—", hint: "Estimated from recorded price/spend changes", color: "text-cyan-100" }].map((metric) => <div key={metric.title} className="rounded-xl border border-white/[.07] bg-[#0e1927] px-4 py-3.5"><p className="text-[10px] text-slate-500">{metric.title}</p><p className={`mt-1.5 truncate text-xl font-semibold ${metric.color}`}>{metric.value}</p><p className="mt-1 text-[9px] text-slate-600">{metric.hint}</p></div>)}
+    </section>
+
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(290px,.7fr)]">
+      <section className="overflow-hidden rounded-2xl border border-white/[.075] bg-gradient-to-br from-[#101c2c] to-[#0b1522]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[.06] px-4 py-4 sm:px-5"><div><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-cyan-200">Deterministic analysis</p><h2 className="mt-1 text-sm font-semibold text-white">Active findings</h2></div><span className="text-[10px] text-slate-500">Latest 100</span></div>
+        <nav aria-label="Finding severity filter" className="flex gap-1.5 overflow-x-auto border-b border-white/[.05] px-4 py-3 sm:px-5">{filters.map((filter) => <Link key={filter} href={filter === "ALL" ? "/intelligence" : `/intelligence?severity=${filter}`} aria-current={filter === severity ? "page" : undefined} className={`shrink-0 rounded-md px-2.5 py-1.5 text-[9px] ${filter === severity ? "bg-blue-300/[.12] text-blue-100" : "text-slate-500 hover:bg-white/[.04] hover:text-slate-300"}`}>{label(filter)}{filter !== "ALL" ? ` · ${countFor(center, filter)}` : ""}</Link>)}</nav>
+        {openFindings.length ? <div className="divide-y divide-white/[.05]">{openFindings.map((item) => {
+          const [explanation, recommendation] = item.explanation.split("\n\nRecommended review: ");
+          return <article key={item.id} className="px-4 py-4 sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className={`rounded-full border px-2 py-1 text-[8px] ${tone[item.severity]}`}>{label(item.severity)}</span><span className="text-[9px] text-slate-600">{label(item.status)} · {new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(item.lastDetectedAt)}</span></div>
+            <Link href={`/intelligence/${item.id}`} className="mt-2 inline-block text-sm font-semibold text-slate-100 hover:text-cyan-100">{item.title} ↗</Link>
+            <p className="mt-1 max-w-3xl text-[10px] leading-5 text-slate-400">{explanation}</p>
+            {recommendation && <p className="mt-2 text-[10px] leading-5 text-cyan-100/80"><span className="text-cyan-200">Next review:</span> {recommendation}</p>}
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] text-slate-500"><span>{item.impactKind === "UNQUANTIFIED" ? "Operational risk · unquantified" : `${label(item.impactKind)} impact · ${item.impactCurrency} ${item.financialImpact?.toFixed(2)}`}</span><span>Evidence strength {(item.confidence?.mul(100).toFixed(0) ?? "—")}%</span><span>{item.evidence.length} source link{item.evidence.length === 1 ? "" : "s"}</span></div>
+            <div className="mt-2 flex flex-wrap gap-2">{item.evidence.slice(0, 4).map((link) => <Link key={link.id} href={`/perception/events/${link.event.id}`} className="text-[9px] text-blue-200 hover:text-blue-100">{label(link.event.eventType)} ↗</Link>)}{item.evidence.length > 4 && <Link href={`/intelligence/${item.id}`} className="text-[9px] text-slate-500">+{item.evidence.length - 4} more</Link>}</div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {!item.acknowledgedAt && <form action={acknowledgeFindingAction}><input type="hidden" name="findingId" value={item.id} /><button className="rounded-md border border-white/[.08] px-2.5 py-1.5 text-[9px] text-slate-300 hover:bg-white/[.04]">Acknowledge</button></form>}
+              {(center.role === "OWNER" || center.role === "ADMIN") && !item.investigation && <form action={investigateFindingAction}><input type="hidden" name="findingId" value={item.id} /><button className="rounded-md border border-blue-300/20 bg-blue-300/[.06] px-2.5 py-1.5 text-[9px] text-blue-100 hover:bg-blue-300/[.1]">Investigate</button></form>}
+              <form action={resolveFindingAction}><input type="hidden" name="findingId" value={item.id} /><button className="rounded-md border border-emerald-300/15 px-2.5 py-1.5 text-[9px] text-emerald-100/80 hover:bg-emerald-300/[.05]">Resolve</button></form>
+              {item.acknowledgedAt && <span className="text-[9px] text-emerald-200/70">Acknowledged {new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(item.acknowledgedAt)}</span>}
+            </div>
+          </article>;
+        })}</div> : <div className="px-6 py-14 text-center"><p className="text-sm font-medium text-slate-200">{severity === "ALL" ? "No active findings" : `No active ${label(severity.toLowerCase())} findings`}</p><p className="mx-auto mt-2 max-w-md text-xs leading-5 text-slate-500">Run analysis after recording business activity. Rules need sufficient verified history and will report when baselines are available.</p></div>}
+      </section>
+
+      <aside className="space-y-5">
+        <section className="rounded-2xl border border-amber-200/10 bg-gradient-to-br from-[#181a25] to-[#0d1725] p-4 sm:p-5"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-amber-200">Profit Leak Detector</p><h2 className="mt-1 text-sm font-semibold text-white">Potential cost variances</h2><p className="mt-2 text-[10px] leading-5 text-slate-400">Estimates compare documented purchase prices and expense periods. They are not net profit or complete product profitability; production costs and bills of materials are not modeled.</p><div className="mt-4 space-y-2">{Object.entries(center.potentialLeakTotals).length ? Object.entries(center.potentialLeakTotals).map(([currency, value]) => <p key={currency} className="text-lg font-semibold text-amber-100">{currency} {value} <span className="text-[9px] font-normal text-slate-500">estimated variance</span></p>) : <p className="text-[11px] text-slate-500">No quantified open price or spending variances.</p>}</div><p className="mt-3 border-t border-white/[.05] pt-3 text-[9px] leading-4 text-slate-600">Repeated category-period estimates can overlap. Review the linked calculations before treating the aggregate as an amount to recover.</p></section>
+        <section className="rounded-2xl border border-white/[.075] bg-[#0d1725] p-4 sm:p-5"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-blue-200">Investigation queue</p><h2 className="mt-1 text-sm font-semibold text-white">Recent investigations</h2>{center.recentInvestigations.length ? <div className="mt-3 space-y-2">{center.recentInvestigations.map((item) => <Link key={item.id} href={item.findings[0] ? `/intelligence/${item.findings[0].id}` : "/intelligence"} className="block rounded-lg border border-white/[.05] p-3 hover:bg-white/[.025]"><p className="text-[10px] font-medium text-slate-200">{item.title}</p><p className="mt-1 text-[9px] text-slate-500">{label(item.status)}</p></Link>)}</div> : <p className="mt-3 text-[10px] leading-5 text-slate-500">Start an investigation from any evidence-backed finding to connect its source records.</p>}</section>
+        <section className="rounded-2xl border border-white/[.06] bg-[#0b1521] p-4"><h2 className="text-[10px] font-semibold text-slate-300">Evidence standards</h2><ul className="mt-2 space-y-1.5 text-[9px] leading-4 text-slate-500"><li>• All source records are read within the signed-in organization scope.</li><li>• Financial amounts use decimal arithmetic and cite recorded source events.</li><li>• Low history produces an insufficient-evidence state, not a guessed alert.</li><li>• Suggested actions never execute automatically.</li></ul></section>
+      </aside>
+    </div>
+  </div>;
+}

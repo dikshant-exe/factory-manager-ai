@@ -103,6 +103,29 @@ enum IntelligenceRecordStatus {
   DISMISSED
 }
 
+enum IntelligenceFindingSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IntelligenceImpactKind {
+  CONFIRMED
+  ESTIMATED
+  UNQUANTIFIED
+}
+
+enum IntelligenceFindingActivityType {
+  DETECTED
+  UPDATED
+  INVESTIGATION_STARTED
+  ACKNOWLEDGED
+  RESOLVED
+  REOPENED
+  DISMISSED
+}
+
 model User {
   id                 String              @id @default(uuid()) @db.Uuid
   email              String              @unique @db.VarChar(320)
@@ -110,6 +133,8 @@ model User {
   passwordHash       String              @db.VarChar(255)
   memberships        Membership[]
   inventoryMovements InventoryMovement[]
+  acknowledgedFindings BusinessFinding[] @relation("FindingAcknowledgedBy")
+  intelligenceActivities IntelligenceFindingActivity[] @relation("FindingActivityActor")
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 }
@@ -134,6 +159,7 @@ model Organization {
   investigations       BusinessInvestigation[]
   businessObservations BusinessObservation[]
   businessFindings     BusinessFinding[]
+  findingActivities    IntelligenceFindingActivity[]
   eventEvidence        BusinessEventEvidence[]
   investigationEvents  BusinessInvestigationEvent[]
   createdAt            DateTime                     @default(now())
@@ -435,6 +461,7 @@ model BusinessEvent {
 model BusinessInvestigation {
   id             String                       @id @default(uuid()) @db.Uuid
   organizationId String                       @db.Uuid
+  idempotencyKey String?                      @db.VarChar(200)
   title          String                       @db.VarChar(180)
   description    String?
   status         IntelligenceRecordStatus     @default(OPEN)
@@ -448,6 +475,7 @@ model BusinessInvestigation {
   updatedAt      DateTime                     @updatedAt
 
   @@unique([id, organizationId])
+  @@unique([organizationId, idempotencyKey])
   @@index([organizationId, status, updatedAt])
 }
 
@@ -495,18 +523,49 @@ model BusinessFinding {
   title           String                   @db.VarChar(180)
   explanation     String
   status          IntelligenceRecordStatus @default(OPEN)
+  severity        IntelligenceFindingSeverity @default(MEDIUM)
+  impactKind      IntelligenceImpactKind @default(UNQUANTIFIED)
+  financialImpact Decimal?                 @db.Decimal(19, 4)
+  impactCurrency  String?                  @db.Char(3)
+  calculation     Json?
   confidence      Decimal?                 @db.Decimal(5, 4)
   method          String                   @db.VarChar(80)
+  firstDetectedAt DateTime                 @default(now())
+  lastDetectedAt  DateTime                 @default(now())
+  acknowledgedAt  DateTime?
+  acknowledgedByUserId String?              @db.Uuid
+  resolvedAt      DateTime?
   createdAt       DateTime                 @default(now())
   updatedAt       DateTime                 @updatedAt
   organization    Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   investigation   BusinessInvestigation?   @relation(fields: [investigationId, organizationId], references: [id, organizationId], onDelete: Restrict)
   evidence        BusinessEventEvidence[]
+  activities      IntelligenceFindingActivity[]
+  acknowledgedBy  User?                    @relation("FindingAcknowledgedBy", fields: [acknowledgedByUserId], references: [id], onDelete: Restrict)
 
   @@unique([id, organizationId])
   @@unique([organizationId, idempotencyKey])
-  @@index([organizationId, status, createdAt])
+  @@index([organizationId, status, severity, lastDetectedAt], map: "BusinessFinding_status_severity_last_idx")
+  @@index([organizationId, impactKind, financialImpact])
   @@index([organizationId, investigationId])
+}
+
+model IntelligenceFindingActivity {
+  id             String                          @id @default(uuid()) @db.Uuid
+  organizationId String                          @db.Uuid
+  findingId      String                          @db.Uuid
+  activity       IntelligenceFindingActivityType
+  idempotencyKey String                          @db.VarChar(240)
+  actorUserId    String?                         @db.Uuid
+  detail         Json?
+  createdAt      DateTime                        @default(now())
+  organization   Organization                    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  finding        BusinessFinding                 @relation(fields: [findingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  actor          User?                            @relation("FindingActivityActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, findingId, createdAt], map: "IntelligenceFindingActivity_finding_created_idx")
+  @@index([organizationId, activity, createdAt], map: "IntelligenceFindingActivity_activity_created_idx")
 }
 
 model BusinessEventEvidence {

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { withOrganizationAuthorization } from "@/lib/auth/access";
 import { failureStatus, processClaimedBatch, retryDelayMs } from "@/features/perception/processing";
+import { analyzeWithinTransaction } from "@/features/intelligence/server/engine";
 
 const MAX_BATCH = 20;
 const leaseMs = 120_000;
@@ -51,6 +52,10 @@ async function processOne(id: string, claimToken: string) {
         create: { organizationId: actor.organizationId, eventId: event.id, observationId: observation.id, relationship: "observed_from" },
         update: {},
       });
+    }
+
+    if (["EXPENSE_RECORDED", "PURCHASE_RECEIVED", "SALE_CONFIRMED", "STOCK_RECEIVED", "STOCK_REDUCED", "STOCK_ADJUSTED", "STOCK_TRANSFERRED", "INVENTORY_REORDER_THRESHOLD_REACHED"].includes(event.eventType)) {
+      await analyzeWithinTransaction(tx, actor, event.eventType);
     }
 
     const updated = await tx.businessEvent.updateMany({ where: { id, organizationId: actor.organizationId, processingStatus: "PROCESSING", claimToken }, data: { processingStatus: "PROCESSED", processedAt: new Date(), claimedAt: null, claimToken: null, lastError: null } });

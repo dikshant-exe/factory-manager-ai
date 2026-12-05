@@ -7,6 +7,7 @@ import { processOrganizationEvents, replayFailedOrganizationEvent } from "@/feat
 export async function processEventsAction() {
   await processOrganizationEvents();
   revalidatePath("/perception");
+  revalidatePath("/intelligence");
 }
 
 export async function replayFailedEventAction(formData: FormData) {
