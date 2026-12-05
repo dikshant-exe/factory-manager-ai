@@ -13,6 +13,7 @@ const navigation: { label: string; href: string; icon: IconName; group: string }
   { label: "Intelligence Centre", href: "/intelligence", icon: "analytics", group: "Workspace" },
   { label: "Forecasting Centre", href: "/forecasting", icon: "analytics", group: "Workspace" },
   { label: "Simulation Centre", href: "/simulations", icon: "analytics", group: "Workspace" },
+  { label: "Decision Centre", href: "/decisions", icon: "ai", group: "Workspace" },
   { label: "Sales", href: "/sales", icon: "sales", group: "Manage" },
   { label: "Purchases", href: "/purchases", icon: "suppliers", group: "Manage" },
   { label: "Expenses", href: "/expenses", icon: "expenses", group: "Manage" },

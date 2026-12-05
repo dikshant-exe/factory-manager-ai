@@ -1,0 +1,1 @@
+export default function Loading() { return <div className="mx-auto max-w-[1450px] space-y-4 px-4 py-8"><div className="h-8 w-64 animate-pulse rounded-lg bg-white/[.05]"/><div className="h-24 animate-pulse rounded-2xl bg-white/[.04]"/><div className="h-96 animate-pulse rounded-2xl bg-white/[.04]"/></div>; }

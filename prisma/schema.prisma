@@ -147,6 +147,85 @@ enum SimulationScenarioType {
   COMBINED
 }
 
+enum DecisionStatus {
+  DETECTED
+  PROPOSED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  EXECUTING
+  COMPLETED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum DecisionCategory {
+  INVENTORY
+  SUPPLIER
+  EXPENSE
+  SALES
+  OPERATIONS
+  SCENARIO_REVIEW
+}
+
+enum DecisionActionType {
+  INVENTORY_REORDER_REVIEW
+  INVENTORY_INVESTIGATION
+  SUPPLIER_REVIEW
+  EXPENSE_REVIEW
+  SALES_REVIEW
+  SCENARIO_REVIEW
+}
+
+enum DecisionActivityType {
+  DETECTED
+  PROPOSED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  EXECUTING
+  COMPLETED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum DecisionEvidenceType {
+  FINDING
+  FORECAST
+  SIMULATION
+  BUSINESS_EVENT
+}
+
+enum DecisionApprovalStatus {
+  APPROVED
+  REJECTED
+}
+
+enum ExecutionStatus {
+  QUEUED
+  EXECUTING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ExecutionActivityType {
+  QUEUED
+  STARTED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum OperationalTaskStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
 model User {
   id                 String              @id @default(uuid()) @db.Uuid
   email              String              @unique @db.VarChar(320)
@@ -159,6 +238,11 @@ model User {
   forecastRuns           ForecastRun[]
   createdSimulationScenarios SimulationScenario[] @relation("SimulationScenarioCreator")
   simulationRuns           SimulationRun[]        @relation("SimulationRunExecutor")
+  createdDecisions         Decision[]             @relation("DecisionCreator")
+  decisionActivities       DecisionActivity[]     @relation("DecisionActivityActor")
+  decisionApprovals        DecisionApproval[]     @relation("DecisionApprover")
+  decisionExecutions       Execution[]            @relation("ExecutionActor")
+  executionActivities      ExecutionActivity[]     @relation("ExecutionActivityActor")
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 }
@@ -191,6 +275,14 @@ model Organization {
   simulationRuns      SimulationRun[]
   simulationSnapshots SimulationSnapshot[]
   simulationEvidence  SimulationEvidence[]
+  decisions            Decision[]
+  decisionEvidence    DecisionEvidence[]
+  decisionActivities DecisionActivity[]
+  decisionApprovals  DecisionApproval[]
+  executions         Execution[]
+  executionActivities ExecutionActivity[]
+  executionEvidence  ExecutionEvidence[]
+  operationalTasks   OperationalTask[]
   eventEvidence        BusinessEventEvidence[]
   investigationEvents  BusinessInvestigationEvent[]
   createdAt            DateTime                     @default(now())
@@ -479,6 +571,7 @@ model BusinessEvent {
   evidence           BusinessEventEvidence[]
   forecastEvidence   ForecastEvidence[]
   simulationEvidence SimulationEvidence[]
+  decisionEvidence   DecisionEvidence[]
   investigationLinks BusinessInvestigationEvent[]
   createdAt          DateTime                      @default(now())
 
@@ -573,6 +666,7 @@ model BusinessFinding {
   organization    Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   investigation   BusinessInvestigation?   @relation(fields: [investigationId, organizationId], references: [id, organizationId], onDelete: Restrict)
   evidence        BusinessEventEvidence[]
+  decisionEvidence DecisionEvidence[]
   activities      IntelligenceFindingActivity[]
   acknowledgedBy  User?                    @relation("FindingAcknowledgedBy", fields: [acknowledgedByUserId], references: [id], onDelete: Restrict)
 
@@ -641,6 +735,7 @@ model ForecastSnapshot {
   organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   run               ForecastRun        @relation(fields: [runId, organizationId], references: [id, organizationId], onDelete: Cascade)
   evidence          ForecastEvidence[]
+  decisionEvidence  DecisionEvidence[]
   createdAt         DateTime           @default(now())
 
   @@unique([id, organizationId])
@@ -701,6 +796,7 @@ model SimulationRun {
   scenario         SimulationScenario @relation(fields: [scenarioId, organizationId], references: [id, organizationId], onDelete: Cascade)
   executedBy       User     @relation("SimulationRunExecutor", fields: [executedByUserId], references: [id], onDelete: Restrict)
   snapshots        SimulationSnapshot[]
+  decisionEvidence DecisionEvidence[]
   createdAt        DateTime @default(now())
 
   @@unique([id, organizationId])
@@ -739,6 +835,207 @@ model SimulationEvidence {
 
   @@unique([organizationId, snapshotId, eventId])
   @@index([organizationId, eventId])
+}
+
+model Decision {
+  id                 String              @id @default(uuid()) @db.Uuid
+  organizationId     String              @db.Uuid
+  identityKey        String              @db.VarChar(200)
+  status             DecisionStatus      @default(DETECTED)
+  category           DecisionCategory
+  severity           IntelligenceFindingSeverity
+  priority           Int                 @default(50)
+  title              String              @db.VarChar(180)
+  explanation        String
+  expectedBenefits   Json
+  possibleRisks      Json
+  recommendedAction String              @db.VarChar(500)
+  actionType         DecisionActionType
+  actionParameters   Json
+  parametersHash     String              @db.Char(64)
+  estimatedImpact    Decimal?            @db.Decimal(19, 4)
+  impactCurrency     String?             @db.Char(3)
+  impactKind         IntelligenceImpactKind @default(UNQUANTIFIED)
+  confidence         Decimal?            @db.Decimal(5, 4)
+  dataQuality        Json
+  version            Int                 @default(1)
+  createdByUserId    String              @db.Uuid
+  expiresAt          DateTime?
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy          User                @relation("DecisionCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  evidence           DecisionEvidence[]
+  activities         DecisionActivity[]
+  approvals          DecisionApproval[]
+  executions         Execution[]
+  tasks              OperationalTask[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, identityKey])
+  @@index([organizationId, status, priority, createdAt])
+  @@index([organizationId, category, status, createdAt])
+  @@index([organizationId, expiresAt])
+}
+
+model DecisionEvidence {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @db.Uuid
+  decisionId         String             @db.Uuid
+  type               DecisionEvidenceType
+  sourceId           String             @db.Uuid
+  findingId          String?            @db.Uuid
+  forecastSnapshotId String?            @db.Uuid
+  simulationRunId    String?            @db.Uuid
+  businessEventId    String?            @db.Uuid
+  note               String?            @db.VarChar(500)
+  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  decision           Decision           @relation(fields: [decisionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  finding            BusinessFinding?   @relation(fields: [findingId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  forecastSnapshot   ForecastSnapshot?  @relation(fields: [forecastSnapshotId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  simulationRun      SimulationRun?     @relation(fields: [simulationRunId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  businessEvent      BusinessEvent?     @relation(fields: [businessEventId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  executionEvidence  ExecutionEvidence[]
+  createdAt          DateTime           @default(now())
+
+  @@unique([id, organizationId])
+  @@unique([id, decisionId, organizationId])
+  @@unique([organizationId, decisionId, type, sourceId])
+  @@index([organizationId, decisionId, type])
+  @@index([organizationId, findingId])
+  @@index([organizationId, forecastSnapshotId])
+  @@index([organizationId, simulationRunId])
+  @@index([organizationId, businessEventId])
+}
+
+model DecisionActivity {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  decisionId     String              @db.Uuid
+  activity       DecisionActivityType
+  idempotencyKey String              @db.VarChar(240)
+  fromStatus     DecisionStatus?
+  toStatus       DecisionStatus
+  actorUserId    String?             @db.Uuid
+  reason         String?
+  detail         Json?
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  decision       Decision            @relation(fields: [decisionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  actor          User?               @relation("DecisionActivityActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  createdAt      DateTime            @default(now())
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, decisionId, createdAt])
+}
+
+model DecisionApproval {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  organizationId     String                 @db.Uuid
+  decisionId         String                 @db.Uuid
+  status             DecisionApprovalStatus
+  decisionVersion    Int
+  parametersHash     String                 @db.Char(64)
+  approverUserId     String                 @db.Uuid
+  reason             String?
+  expiresAt          DateTime?
+  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  decision           Decision               @relation(fields: [decisionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  approver           User                   @relation("DecisionApprover", fields: [approverUserId], references: [id], onDelete: Restrict)
+  executions         Execution[]
+  createdAt          DateTime               @default(now())
+
+  @@unique([id, organizationId])
+  @@unique([id, decisionId, organizationId])
+  @@index([organizationId, decisionId, createdAt])
+  @@index([organizationId, status, expiresAt])
+}
+
+model Execution {
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @db.Uuid
+  decisionId       String         @db.Uuid
+  approvalId       String         @db.Uuid
+  status           ExecutionStatus @default(QUEUED)
+  idempotencyKey   String         @db.VarChar(240)
+  actionType       DecisionActionType
+  parametersHash   String         @db.Char(64)
+  requestedByUserId String        @db.Uuid
+  result           Json?
+  error             String?
+  retryable         Boolean       @default(false)
+  startedAt         DateTime?
+  completedAt       DateTime?
+  organization      Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  decision          Decision      @relation(fields: [decisionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  approval          DecisionApproval @relation(fields: [approvalId, decisionId, organizationId], references: [id, decisionId, organizationId], onDelete: Restrict)
+  requestedBy       User          @relation("ExecutionActor", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  task              OperationalTask?
+  activities        ExecutionActivity[]
+  evidence          ExecutionEvidence[]
+  createdAt         DateTime      @default(now())
+
+  @@unique([id, organizationId])
+  @@unique([id, decisionId, organizationId])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, decisionId, createdAt])
+  @@index([organizationId, status, createdAt])
+}
+
+model ExecutionActivity {
+  id             String                 @id @default(uuid()) @db.Uuid
+  organizationId String                 @db.Uuid
+  executionId    String                 @db.Uuid
+  activity       ExecutionActivityType
+  idempotencyKey String                 @db.VarChar(240)
+  actorUserId    String?                @db.Uuid
+  detail         Json?
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  execution      Execution              @relation(fields: [executionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  actor          User?                  @relation("ExecutionActivityActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  createdAt      DateTime               @default(now())
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, executionId, createdAt])
+}
+
+model ExecutionEvidence {
+  id                    String           @id @default(uuid()) @db.Uuid
+  organizationId        String           @db.Uuid
+  executionId           String           @db.Uuid
+  decisionEvidenceId    String           @db.Uuid
+  decisionId            String           @db.Uuid
+  organization          Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  execution             Execution        @relation(fields: [executionId, decisionId, organizationId], references: [id, decisionId, organizationId], onDelete: Restrict)
+  decisionEvidence      DecisionEvidence @relation(fields: [decisionEvidenceId, decisionId, organizationId], references: [id, decisionId, organizationId], onDelete: Restrict)
+  createdAt             DateTime         @default(now())
+
+  @@unique([organizationId, executionId, decisionEvidenceId])
+  @@index([organizationId, decisionEvidenceId])
+}
+
+model OperationalTask {
+  id               String                @id @default(uuid()) @db.Uuid
+  organizationId   String                @db.Uuid
+  decisionId       String                @db.Uuid
+  executionId      String                @db.Uuid
+  type             DecisionActionType
+  status           OperationalTaskStatus @default(OPEN)
+  idempotencyKey   String                @db.VarChar(240)
+  title            String                @db.VarChar(180)
+  description      String
+  parameters       Json
+  organization     Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  decision         Decision              @relation(fields: [decisionId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  execution        Execution             @relation(fields: [executionId, decisionId, organizationId], references: [id, decisionId, organizationId], onDelete: Restrict)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([executionId, organizationId])
+  @@unique([executionId, decisionId, organizationId])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, decisionId, createdAt])
 }
 
 model BusinessEventEvidence {
