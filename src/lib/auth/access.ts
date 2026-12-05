@@ -33,6 +33,7 @@ export async function withOrganizationAuthorization<T>(
       role: OrganizationRole;
     },
   ) => Promise<T>,
+  isolationLevel?: Prisma.TransactionIsolationLevel,
 ): Promise<T> {
   const actor = await requireAuthenticatedSession();
 
@@ -52,5 +53,5 @@ export async function withOrganizationAuthorization<T>(
     }
 
     return work(transaction, { ...actor, role: membership.role });
-  });
+  }, isolationLevel);
 }

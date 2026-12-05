@@ -71,6 +71,7 @@ export async function withOrganizationScope<T>(
   organizationId: string,
   userId: string,
   work: (transaction: Prisma.TransactionClient) => Promise<T>,
+  isolationLevel?: Prisma.TransactionIsolationLevel,
 ): Promise<T> {
   return getPrismaClient().$transaction(async (transaction) => {
     await transaction.$queryRaw<Array<{ organization_scope: string; user_scope: string }>>`
@@ -88,5 +89,5 @@ export async function withOrganizationScope<T>(
     }
 
     return work(transaction);
-  });
+  }, isolationLevel ? { isolationLevel } : undefined);
 }

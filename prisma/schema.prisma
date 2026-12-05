@@ -134,6 +134,19 @@ enum ForecastType {
   PURCHASE_COST
 }
 
+enum SimulationSnapshotType {
+  FINANCIAL
+  INVENTORY
+}
+
+enum SimulationScenarioType {
+  SALES
+  SUPPLIER_COST
+  OPERATING_EXPENSE
+  INVENTORY
+  COMBINED
+}
+
 model User {
   id                 String              @id @default(uuid()) @db.Uuid
   email              String              @unique @db.VarChar(320)
@@ -144,6 +157,8 @@ model User {
   acknowledgedFindings BusinessFinding[] @relation("FindingAcknowledgedBy")
   intelligenceActivities IntelligenceFindingActivity[] @relation("FindingActivityActor")
   forecastRuns           ForecastRun[]
+  createdSimulationScenarios SimulationScenario[] @relation("SimulationScenarioCreator")
+  simulationRuns           SimulationRun[]        @relation("SimulationRunExecutor")
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 }
@@ -172,6 +187,10 @@ model Organization {
   forecastRuns         ForecastRun[]
   forecastSnapshots    ForecastSnapshot[]
   forecastEvidence     ForecastEvidence[]
+  simulationScenarios SimulationScenario[]
+  simulationRuns      SimulationRun[]
+  simulationSnapshots SimulationSnapshot[]
+  simulationEvidence  SimulationEvidence[]
   eventEvidence        BusinessEventEvidence[]
   investigationEvents  BusinessInvestigationEvent[]
   createdAt            DateTime                     @default(now())
@@ -459,6 +478,7 @@ model BusinessEvent {
   organization       Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   evidence           BusinessEventEvidence[]
   forecastEvidence   ForecastEvidence[]
+  simulationEvidence SimulationEvidence[]
   investigationLinks BusinessInvestigationEvent[]
   createdAt          DateTime                      @default(now())
 
@@ -638,6 +658,84 @@ model ForecastEvidence {
   snapshot       ForecastSnapshot @relation(fields: [snapshotId, organizationId], references: [id, organizationId], onDelete: Cascade)
   event          BusinessEvent    @relation(fields: [eventId, organizationId], references: [id, organizationId], onDelete: Cascade)
   createdAt      DateTime         @default(now())
+
+  @@unique([organizationId, snapshotId, eventId])
+  @@index([organizationId, eventId])
+}
+
+model SimulationScenario {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @db.Uuid
+  createdByUserId  String   @db.Uuid
+  name             String   @db.VarChar(120)
+  description      String?  @db.VarChar(500)
+  type             SimulationScenarioType @default(COMBINED)
+  configuration    Json
+  version          Int      @default(1)
+  isArchived       Boolean  @default(false)
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy        User     @relation("SimulationScenarioCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  runs             SimulationRun[]
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([id, organizationId])
+  @@index([organizationId, isArchived, updatedAt])
+}
+
+model SimulationRun {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @db.Uuid
+  scenarioId       String   @db.Uuid
+  scenarioName     String   @db.VarChar(120)
+  scenarioVersion  Int
+  requestKey       String   @db.Uuid
+  executedByUserId String   @db.Uuid
+  baselineStart    DateTime
+  baselineEnd      DateTime
+  baselineDays     Int
+  methodVersion    String   @db.VarChar(40)
+  configuration    Json
+  dataQuality      Json
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  scenario         SimulationScenario @relation(fields: [scenarioId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  executedBy       User     @relation("SimulationRunExecutor", fields: [executedByUserId], references: [id], onDelete: Restrict)
+  snapshots        SimulationSnapshot[]
+  createdAt        DateTime @default(now())
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, requestKey, scenarioId])
+  @@index([organizationId, scenarioId, createdAt])
+  @@index([organizationId, createdAt])
+}
+
+model SimulationSnapshot {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  runId          String   @db.Uuid
+  type           SimulationSnapshotType
+  dimensionKey   String   @db.VarChar(100)
+  currency       String?  @db.Char(3)
+  result         Json
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  run            SimulationRun @relation(fields: [runId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  evidence       SimulationEvidence[]
+  createdAt      DateTime @default(now())
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, runId, type, dimensionKey])
+  @@index([organizationId, runId])
+}
+
+model SimulationEvidence {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  snapshotId     String   @db.Uuid
+  eventId        String   @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  snapshot       SimulationSnapshot @relation(fields: [snapshotId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  event          BusinessEvent @relation(fields: [eventId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  createdAt      DateTime @default(now())
 
   @@unique([organizationId, snapshotId, eventId])
   @@index([organizationId, eventId])
