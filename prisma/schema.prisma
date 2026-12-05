@@ -50,6 +50,59 @@ enum ExpenseCategory {
   OTHER
 }
 
+enum BusinessEventCategory {
+  PRODUCT
+  INVENTORY
+  SALES
+  PURCHASING
+  FINANCE
+  RELATIONSHIPS
+}
+
+enum BusinessEventType {
+  PRODUCT_CREATED
+  PRODUCT_UPDATED
+  PRODUCT_ARCHIVED
+  STOCK_RECEIVED
+  STOCK_REDUCED
+  STOCK_ADJUSTED
+  STOCK_TRANSFERRED
+  INVENTORY_REORDER_THRESHOLD_REACHED
+  SALE_CREATED
+  SALE_CONFIRMED
+  PURCHASE_CREATED
+  PURCHASE_RECEIVED
+  EXPENSE_RECORDED
+  CUSTOMER_CREATED
+  CUSTOMER_UPDATED
+  CUSTOMER_ARCHIVED
+  SUPPLIER_CREATED
+  SUPPLIER_UPDATED
+  SUPPLIER_ARCHIVED
+  WAREHOUSE_CREATED
+  WAREHOUSE_ARCHIVED
+}
+
+enum BusinessEventProcessingStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+enum BusinessObservationImportance {
+  INFO
+  WARNING
+  HIGH
+}
+
+enum IntelligenceRecordStatus {
+  OPEN
+  INVESTIGATING
+  RESOLVED
+  DISMISSED
+}
+
 model User {
   id                 String              @id @default(uuid()) @db.Uuid
   email              String              @unique @db.VarChar(320)
@@ -62,23 +115,29 @@ model User {
 }
 
 model Organization {
-  id                 String              @id @default(uuid()) @db.Uuid
-  name               String              @db.VarChar(160)
-  slug               String              @unique @db.VarChar(100)
-  defaultCurrency    String              @default("USD") @db.Char(3)
-  memberships        Membership[]
-  products           Product[]
-  warehouses         Warehouse[]
-  inventoryMovements InventoryMovement[]
-  customers          Customer[]
-  suppliers          Supplier[]
-  sales              Sale[]
-  saleItems          SaleItem[]
-  expenses           Expense[]
-  purchases          Purchase[]
-  purchaseItems      PurchaseItem[]
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
+  id                   String                       @id @default(uuid()) @db.Uuid
+  name                 String                       @db.VarChar(160)
+  slug                 String                       @unique @db.VarChar(100)
+  defaultCurrency      String                       @default("USD") @db.Char(3)
+  memberships          Membership[]
+  products             Product[]
+  warehouses           Warehouse[]
+  inventoryMovements   InventoryMovement[]
+  customers            Customer[]
+  suppliers            Supplier[]
+  sales                Sale[]
+  saleItems            SaleItem[]
+  expenses             Expense[]
+  purchases            Purchase[]
+  purchaseItems        PurchaseItem[]
+  businessEvents       BusinessEvent[]
+  investigations       BusinessInvestigation[]
+  businessObservations BusinessObservation[]
+  businessFindings     BusinessFinding[]
+  eventEvidence        BusinessEventEvidence[]
+  investigationEvents  BusinessInvestigationEvent[]
+  createdAt            DateTime                     @default(now())
+  updatedAt            DateTime                     @updatedAt
 
   @@index([createdAt])
 }
@@ -339,4 +398,132 @@ model PurchaseItem {
   @@unique([id, productId, organizationId])
   @@index([organizationId, purchaseId])
   @@index([organizationId, productId])
+}
+
+model BusinessEvent {
+  id                 String                        @id @default(uuid()) @db.Uuid
+  organizationId     String                        @db.Uuid
+  eventType          BusinessEventType
+  category           BusinessEventCategory
+  sourceEntityType   String                        @db.VarChar(80)
+  sourceEntityId     String                        @db.Uuid
+  payload            Json
+  actorUserId        String?                       @db.Uuid
+  correlationId      String?                       @db.VarChar(100)
+  idempotencyKey     String?                       @db.VarChar(160)
+  processingStatus   BusinessEventProcessingStatus @default(PENDING)
+  processingAttempts Int                           @default(0)
+  availableAt        DateTime                      @default(now())
+  claimedAt          DateTime?
+  claimToken         String?                       @db.Uuid
+  processedAt        DateTime?
+  lastError          String?
+  organization       Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  evidence           BusinessEventEvidence[]
+  investigationLinks BusinessInvestigationEvent[]
+  createdAt          DateTime                      @default(now())
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, category, createdAt])
+  @@index([organizationId, eventType, createdAt])
+  @@index([organizationId, sourceEntityType, sourceEntityId, createdAt])
+  @@index([organizationId, processingStatus, availableAt, createdAt])
+}
+
+model BusinessInvestigation {
+  id             String                       @id @default(uuid()) @db.Uuid
+  organizationId String                       @db.Uuid
+  title          String                       @db.VarChar(180)
+  description    String?
+  status         IntelligenceRecordStatus     @default(OPEN)
+  openedByUserId String?                      @db.Uuid
+  closedAt       DateTime?
+  organization   Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  events         BusinessInvestigationEvent[]
+  observations   BusinessObservation[]
+  findings       BusinessFinding[]
+  createdAt      DateTime                     @default(now())
+  updatedAt      DateTime                     @updatedAt
+
+  @@unique([id, organizationId])
+  @@index([organizationId, status, updatedAt])
+}
+
+model BusinessInvestigationEvent {
+  id              String                @id @default(uuid()) @db.Uuid
+  organizationId  String                @db.Uuid
+  investigationId String                @db.Uuid
+  eventId         String                @db.Uuid
+  investigation   BusinessInvestigation @relation(fields: [investigationId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  event           BusinessEvent         @relation(fields: [eventId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt       DateTime              @default(now())
+
+  @@unique([organizationId, investigationId, eventId])
+  @@index([organizationId, eventId])
+}
+
+model BusinessObservation {
+  id              String                        @id @default(uuid()) @db.Uuid
+  organizationId  String                        @db.Uuid
+  investigationId String?                       @db.Uuid
+  idempotencyKey  String                        @db.VarChar(180)
+  kind            String                        @db.VarChar(80)
+  title           String                        @db.VarChar(180)
+  detail          String
+  importance      BusinessObservationImportance @default(INFO)
+  observedAt      DateTime                      @default(now())
+  organization    Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  investigation   BusinessInvestigation?        @relation(fields: [investigationId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  evidence        BusinessEventEvidence[]
+  createdAt       DateTime                      @default(now())
+  updatedAt       DateTime                      @updatedAt
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, importance, observedAt])
+  @@index([organizationId, investigationId])
+}
+
+model BusinessFinding {
+  id              String                   @id @default(uuid()) @db.Uuid
+  organizationId  String                   @db.Uuid
+  investigationId String?                  @db.Uuid
+  idempotencyKey  String                   @db.VarChar(180)
+  title           String                   @db.VarChar(180)
+  explanation     String
+  status          IntelligenceRecordStatus @default(OPEN)
+  confidence      Decimal?                 @db.Decimal(5, 4)
+  method          String                   @db.VarChar(80)
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+  organization    Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  investigation   BusinessInvestigation?   @relation(fields: [investigationId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  evidence        BusinessEventEvidence[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, investigationId])
+}
+
+model BusinessEventEvidence {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @db.Uuid
+  eventId        String               @db.Uuid
+  observationId  String?              @db.Uuid
+  findingId      String?              @db.Uuid
+  relationship   String               @default("supports") @db.VarChar(40)
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  event          BusinessEvent        @relation(fields: [eventId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  observation    BusinessObservation? @relation(fields: [observationId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  finding        BusinessFinding?     @relation(fields: [findingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  createdAt      DateTime             @default(now())
+
+  @@unique([organizationId, eventId, observationId])
+  @@unique([organizationId, eventId, findingId])
+  @@index([organizationId, observationId])
+  @@index([organizationId, findingId])
 }

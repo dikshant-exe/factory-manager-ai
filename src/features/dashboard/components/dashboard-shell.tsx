@@ -9,6 +9,7 @@ const navigation: { label: string; href: string; icon: IconName; group: string }
   { label: "Overview", href: "/dashboard", icon: "overview", group: "Workspace" },
   { label: "Factory Pulse", href: "/dashboard#factory-pulse", icon: "pulse", group: "Workspace" },
   { label: "AI Command Center", href: "/dashboard#ai-command-center", icon: "ai", group: "Workspace" },
+  { label: "Perception Engine", href: "/perception", icon: "pulse", group: "Workspace" },
   { label: "Sales", href: "/sales", icon: "sales", group: "Manage" },
   { label: "Purchases", href: "/purchases", icon: "suppliers", group: "Manage" },
   { label: "Expenses", href: "/expenses", icon: "expenses", group: "Manage" },
