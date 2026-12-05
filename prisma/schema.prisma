@@ -126,6 +126,14 @@ enum IntelligenceFindingActivityType {
   DISMISSED
 }
 
+enum ForecastType {
+  DEMAND
+  INVENTORY_SHORTAGE
+  CASH_FLOW
+  SALES_TREND
+  PURCHASE_COST
+}
+
 model User {
   id                 String              @id @default(uuid()) @db.Uuid
   email              String              @unique @db.VarChar(320)
@@ -135,6 +143,7 @@ model User {
   inventoryMovements InventoryMovement[]
   acknowledgedFindings BusinessFinding[] @relation("FindingAcknowledgedBy")
   intelligenceActivities IntelligenceFindingActivity[] @relation("FindingActivityActor")
+  forecastRuns           ForecastRun[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 }
@@ -160,6 +169,9 @@ model Organization {
   businessObservations BusinessObservation[]
   businessFindings     BusinessFinding[]
   findingActivities    IntelligenceFindingActivity[]
+  forecastRuns         ForecastRun[]
+  forecastSnapshots    ForecastSnapshot[]
+  forecastEvidence     ForecastEvidence[]
   eventEvidence        BusinessEventEvidence[]
   investigationEvents  BusinessInvestigationEvent[]
   createdAt            DateTime                     @default(now())
@@ -446,6 +458,7 @@ model BusinessEvent {
   lastError          String?
   organization       Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   evidence           BusinessEventEvidence[]
+  forecastEvidence   ForecastEvidence[]
   investigationLinks BusinessInvestigationEvent[]
   createdAt          DateTime                      @default(now())
 
@@ -566,6 +579,68 @@ model IntelligenceFindingActivity {
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, findingId, createdAt], map: "IntelligenceFindingActivity_finding_created_idx")
   @@index([organizationId, activity, createdAt], map: "IntelligenceFindingActivity_activity_created_idx")
+}
+
+model ForecastRun {
+  id                String             @id @default(uuid()) @db.Uuid
+  organizationId    String             @db.Uuid
+  generatedByUserId String?            @db.Uuid
+  windowDays        Int
+  windowStart       DateTime
+  windowEnd         DateTime
+  horizonDays      Int
+  methodVersion    String             @db.VarChar(40)
+  dataQuality      Json
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  generatedBy      User?              @relation(fields: [generatedByUserId], references: [id], onDelete: SetNull)
+  snapshots        ForecastSnapshot[]
+  createdAt        DateTime           @default(now())
+
+  @@unique([id, organizationId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, horizonDays, createdAt])
+}
+
+model ForecastSnapshot {
+  id                String             @id @default(uuid()) @db.Uuid
+  organizationId    String             @db.Uuid
+  runId             String             @db.Uuid
+  kind              ForecastType
+  dimensionKey      String             @db.VarChar(100)
+  label             String             @db.VarChar(180)
+  unit              String             @db.VarChar(24)
+  currency          String?            @db.Char(3)
+  sampleSize        Int
+  confidence        Decimal            @db.Decimal(5, 4)
+  method            String             @db.VarChar(80)
+  forecast          Json
+  predictedTotal    Decimal?           @db.Decimal(19, 4)
+  lowerBound        Decimal?           @db.Decimal(19, 4)
+  upperBound        Decimal?           @db.Decimal(19, 4)
+  warning           String?
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  run               ForecastRun        @relation(fields: [runId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  evidence          ForecastEvidence[]
+  createdAt         DateTime           @default(now())
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, runId, kind, dimensionKey])
+  @@index([organizationId, kind, createdAt])
+  @@index([organizationId, runId])
+}
+
+model ForecastEvidence {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  snapshotId     String           @db.Uuid
+  eventId        String           @db.Uuid
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  snapshot       ForecastSnapshot @relation(fields: [snapshotId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  event          BusinessEvent    @relation(fields: [eventId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  createdAt      DateTime         @default(now())
+
+  @@unique([organizationId, snapshotId, eventId])
+  @@index([organizationId, eventId])
 }
 
 model BusinessEventEvidence {

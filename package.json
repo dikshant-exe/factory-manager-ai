@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "tsx --test src/features/auth/security.test.ts src/lib/auth/rate-limit.test.ts src/lib/auth/authorization-policy.test.ts src/lib/db/auth-queries.test.ts src/features/operations/operations.test.ts src/features/perception/perception.test.ts src/features/intelligence/intelligence.test.ts",
+    "test": "tsx --test src/features/auth/security.test.ts src/lib/auth/rate-limit.test.ts src/lib/auth/authorization-policy.test.ts src/lib/db/auth-queries.test.ts src/features/operations/operations.test.ts src/features/perception/perception.test.ts src/features/intelligence/intelligence.test.ts src/features/forecasting/forecasting.test.ts",
     "db:generate": "prisma generate --config prisma7.config.ts",
     "db:validate": "prisma validate --config prisma7.config.ts"
   },
