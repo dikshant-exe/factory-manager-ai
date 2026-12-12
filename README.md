@@ -1,5 +1,37 @@
-# factory-manager-ai
-AI-powered factory management and business intelligence platform.
+# FORGEX AI — Factory Intelligence Platform
+
+**An organization-scoped factory operations and business-intelligence platform.**
+
+FORGEX AI is being built to help manufacturing teams manage day-to-day operations and turn recorded business events into explainable operational insights. The project emphasizes evidence-backed analysis, tenant isolation, auditable workflows, and deterministic calculations instead of inventing business data or taking unreviewed actions.
+
+## Product capabilities implemented in the repository
+
+- **Factory operations:** products, customers, suppliers, warehouses, inventory movements, sales, purchases, and expenses.
+- **Perception Engine:** records business events and derives operational observations.
+- **Intelligence Engine:** analyzes expense, purchasing, supplier, sales, and inventory patterns with evidence-linked findings.
+- **Prediction Engine:** produces time-horizon forecasts and warehouse-level shortage signals from recorded history.
+- **Simulation Engine:** compares repeatable scenarios against a captured operational baseline.
+- **Decision & Execution Engine:** creates reviewable decisions and internal operational tasks rather than silently changing business records.
+- **Authentication and organizations:** credential-based authentication, organization membership, role checks, and tenant-scoped data access.
+
+## Current implementation status
+
+This repository contains substantial application and domain logic, but it is **not yet a ready-to-use hosted product**. The PostgreSQL migrations are prepared but have **not been applied**. Registration, login, and protected workspace data will not function until a real PostgreSQL database is configured, the separate runtime and migration roles are created, and the migrations are applied successfully.
+
+The README below documents the required setup and the security boundaries that must be preserved. Do not deploy with placeholder environment values or a database role that bypasses row-level security.
+
+## Technology
+
+- Next.js and TypeScript
+- Tailwind CSS and shadcn/ui
+- PostgreSQL and Prisma ORM
+- Auth.js Credentials provider and Argon2id
+- Zod validation
+- PostgreSQL row-level security and organization-scoped authorization
+
+**Repository:** [dikshant-exe/factory-manager-ai](https://github.com/dikshant-exe/factory-manager-ai)
+
+---
 
 ## Database setup
 
